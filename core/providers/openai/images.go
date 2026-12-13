@@ -116,6 +116,11 @@ func ToOpenAIImageEditRequest(bifrostReq *schemas.BifrostImageEditRequest) *Open
 		req.ImageEditParameters = *bifrostReq.Params
 	}
 
+	switch bifrostReq.Provider {
+	case schemas.OpenAI, schemas.Azure:
+		req.ImageEditParameters.Seed = nil
+	}
+
 	if bifrostReq.Params != nil {
 		req.ExtraParams = bifrostReq.Params.ExtraParams
 	}
@@ -159,6 +164,7 @@ func ToOpenAIImageEditJSONRequest(openaiReq *OpenAIImageEditRequest) *OpenAIImag
 		OutputFormat:      openaiReq.OutputFormat,
 		OutputCompression: openaiReq.OutputCompression,
 		User:              openaiReq.User,
+		Seed:              openaiReq.Seed,
 		ExtraParams:       openaiReq.ExtraParams,
 	}
 	if len(openaiReq.Mask) > 0 {
@@ -267,6 +273,12 @@ func parseImageEditFormDataBodyFromRequest(writer *multipart.Writer, openaiReq *
 	if openaiReq.User != nil {
 		if err := writer.WriteField("user", *openaiReq.User); err != nil {
 			return providerUtils.NewBifrostOperationError("failed to write user field", err)
+		}
+	}
+
+	if openaiReq.Seed != nil {
+		if err := writer.WriteField("seed", strconv.Itoa(*openaiReq.Seed)); err != nil {
+			return providerUtils.NewBifrostOperationError("failed to write seed field", err)
 		}
 	}
 

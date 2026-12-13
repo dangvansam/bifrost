@@ -1,9 +1,12 @@
 package openai
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -115,4 +118,61 @@ func TestImageEditStreamURLReferenceSendsJSONBody(t *testing.T) {
 	assert.Equal(t, "https://example.com/scones.jpg", body.Images[0].ImageURL)
 	require.NotNil(t, body.Stream)
 	assert.True(t, *body.Stream)
+}
+
+// OpenAI-compatible image servers (SGLang, vLLM-Omni) take a seed on /v1/images/edits. The
+// multipart body must carry it, as the JSON body of an image generation already does.
+func TestImageEditMultipartSendsSeed(t *testing.T) {
+	server, got := newImageEditCaptureServer(t, http.StatusOK, `{"created":1,"data":[{"b64_json":"aGk="}]}`)
+	provider := NewOpenAIProvider(&schemas.ProviderConfig{NetworkConfig: schemas.NetworkConfig{BaseURL: server.URL}}, testNoopLogger{})
+	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+
+	_, bifrostErr := provider.ImageEdit(ctx, schemas.Key{Value: *schemas.NewSecretVar("test-key")}, &schemas.BifrostImageEditRequest{
+		Provider: "qwen-image",
+		Model:    "Qwen/Qwen-Image-2.1-Turbo",
+		Input:    &schemas.ImageEditInput{Prompt: "make it blue", Images: []schemas.ImageInput{{Image: pngBytes}}},
+		Params:   &schemas.ImageEditParameters{Seed: new(5)},
+	})
+	require.Nil(t, bifrostErr)
+	require.True(t, strings.HasPrefix(got.contentType, "multipart/form-data"), "content-type = %q", got.contentType)
+	_, params, err := mime.ParseMediaType(got.contentType)
+	require.NoError(t, err)
+	form, err := multipart.NewReader(bytes.NewReader(got.body), params["boundary"]).ReadForm(1 << 20)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"5"}, form.Value["seed"])
+}
+
+// The JSON form used for URL references carries the seed too.
+func TestImageEditJSONBodySendsSeed(t *testing.T) {
+	server, got := newImageEditCaptureServer(t, http.StatusOK, `{"created":1,"data":[{"b64_json":"aGk="}]}`)
+	provider := NewOpenAIProvider(&schemas.ProviderConfig{NetworkConfig: schemas.NetworkConfig{BaseURL: server.URL}}, testNoopLogger{})
+	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+
+	_, bifrostErr := provider.ImageEdit(ctx, schemas.Key{Value: *schemas.NewSecretVar("test-key")}, &schemas.BifrostImageEditRequest{
+		Provider: "qwen-image",
+		Model:    "Qwen/Qwen-Image-2.1-Turbo",
+		Input:    &schemas.ImageEditInput{Prompt: "make it blue", Images: []schemas.ImageInput{{URL: "https://example.com/bike.png"}}},
+		Params:   &schemas.ImageEditParameters{Seed: new(5)},
+	})
+	require.Nil(t, bifrostErr)
+	var body struct {
+		Seed *int `json:"seed"`
+	}
+	require.NoError(t, json.Unmarshal(got.body, &body), string(got.body))
+	require.NotNil(t, body.Seed, string(got.body))
+	assert.Equal(t, 5, *body.Seed)
+}
+
+// OpenAI and Azure do not accept a seed on image edits, matching the generation filter.
+func TestImageEditDropsSeedForOpenAI(t *testing.T) {
+	for _, providerName := range []schemas.ModelProvider{schemas.OpenAI, schemas.Azure} {
+		req := ToOpenAIImageEditRequest(&schemas.BifrostImageEditRequest{
+			Provider: providerName,
+			Model:    "gpt-image-2",
+			Input:    &schemas.ImageEditInput{Prompt: "make it blue", Images: []schemas.ImageInput{{Image: pngBytes}}},
+			Params:   &schemas.ImageEditParameters{Seed: new(5)},
+		})
+		require.NotNil(t, req)
+		assert.Nil(t, req.Seed, "provider %s", providerName)
+	}
 }

@@ -1818,6 +1818,7 @@ type OpenAIImageEditJSONRequest struct {
 	OutputFormat      *string                `json:"output_format,omitempty"`
 	OutputCompression *int                   `json:"output_compression,omitempty"`
 	User              *string                `json:"user,omitempty"`
+	Seed              *int                   `json:"seed,omitempty"`
 	Fallbacks         []string               `json:"fallbacks,omitempty"`
 	ExtraParams       map[string]interface{} `json:"-"`
 }
