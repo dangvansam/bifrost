@@ -118,3 +118,33 @@ func TestModelRetrieveUpstreamErrorIsPropagated(t *testing.T) {
 	require.Equal(t, schemas.Ptr(http.StatusNotFound), bifrostErr.StatusCode)
 	require.Contains(t, bifrostErr.Error.Message, "does not exist")
 }
+
+func TestListModelsByKeyKeepsProviderFields(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"object":"list","data":[{"id":"v2-flash","object":"model","owned_by":"tts-service","emotions":[{"key":"joy"}],"default":true}]}`))
+	}))
+	defer server.Close()
+
+	response, bifrostErr := ListModelsByKey(
+		schemas.NewBifrostContext(context.Background(), schemas.NoDeadline),
+		&fasthttp.Client{},
+		server.URL,
+		schemas.Key{Models: schemas.WhiteList{"local-tts", "v2-flash"}, Aliases: schemas.KeyAliases{"local-tts": {ModelID: "v2-flash"}}},
+		false,
+		nil,
+		schemas.ModelProvider("tts"),
+		false,
+		false,
+	)
+
+	require.Nil(t, bifrostErr)
+	require.NotEmpty(t, response.Data)
+	for _, model := range response.Data {
+		require.JSONEq(t, `[{"key":"joy"}]`, string(model.ProviderFields["emotions"]), model.ID)
+		require.JSONEq(t, `true`, string(model.ProviderFields["default"]), model.ID)
+		require.NotContains(t, model.ProviderFields, "object")
+		require.NotContains(t, model.ProviderFields, "id")
+	}
+}

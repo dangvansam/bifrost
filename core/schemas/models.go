@@ -193,6 +193,8 @@ type Model struct {
 	// ProviderExtra carries opaque provider-specific data (e.g. Anthropic capabilities)
 	// through the Bifrost pipeline for integration reverse-conversion. Never serialized.
 	ProviderExtra json.RawMessage `json:"-"`
+
+	ProviderFields map[string]json.RawMessage `json:"-"` // Upstream /models fields Bifrost has no schema for, inlined by the HTTP list handler
 }
 
 type Architecture struct {

@@ -38,6 +38,8 @@ func (response *OpenAIListModelsResponse) ToBifrostListModelsResponse(providerKe
 				Created:       model.Created,
 				OwnedBy:       schemas.Ptr(model.OwnedBy),
 				ContextLength: model.ContextWindow,
+
+				ProviderFields: model.ProviderFields,
 			}
 			if result.AliasValue != "" {
 				entry.Alias = schemas.Ptr(result.AliasValue)

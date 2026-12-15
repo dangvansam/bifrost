@@ -1048,8 +1048,8 @@ func (h *CompletionHandler) listModels(ctx *fasthttp.RequestCtx) {
 	if resp != nil {
 		lib.ApplyBifrostResponseHeaders(ctx, bifrostCtx, resp.ExtraFields)
 	}
-	// Send successful response
-	SendJSON(ctx, resp)
+	providers, _ := h.client.GetConfiguredProviders()
+	NewListModelsView(providers).Send(ctx, resp)
 }
 
 // modelRetrieve handles GET /v1/models/{model} - retrieve a single model's metadata

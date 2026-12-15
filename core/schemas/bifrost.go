@@ -2308,7 +2308,7 @@ func (bs BifrostStreamChunk) MarshalJSON() ([]byte, error) {
 	} else if bs.BifrostTranscriptionStreamResponse != nil {
 		return MarshalSorted(bs.BifrostTranscriptionStreamResponse)
 	} else if bs.BifrostImageGenerationStreamResponse != nil {
-		return MarshalSorted(bs.BifrostImageGenerationStreamResponse)
+		return bs.BifrostImageGenerationStreamResponse.EncodeJSON()
 	} else if bs.BifrostPassthroughResponse != nil {
 		return MarshalSorted(bs.BifrostPassthroughResponse)
 	} else if bs.BifrostError != nil {

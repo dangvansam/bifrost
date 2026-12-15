@@ -1685,6 +1685,8 @@ type OpenAIModel struct {
 	// GROQ specific fields
 	Active        *bool `json:"active,omitempty"`
 	ContextWindow *int  `json:"context_window,omitempty"`
+
+	ProviderFields map[string]json.RawMessage `json:"-"`
 }
 
 // OpenAIListModelsResponse represents an OpenAI list models response
@@ -1699,7 +1701,11 @@ func (response *OpenAIListModelsResponse) UnmarshalJSON(data []byte) error {
 
 	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 || trimmed[0] != '[' {
-		return sonic.Unmarshal(trimmed, (*envelope)(response))
+		if err := sonic.Unmarshal(trimmed, (*envelope)(response)); err != nil {
+			return err
+		}
+		response.attachProviderFields(gjson.GetBytes(trimmed, "data"))
+		return nil
 	}
 
 	var models []struct {
@@ -1721,7 +1727,39 @@ func (response *OpenAIListModelsResponse) UnmarshalJSON(data []byte) error {
 			response.Data[i].ContextWindow = model.ContextLength
 		}
 	}
+	response.attachProviderFields(gjson.ParseBytes(trimmed))
 	return nil
+}
+
+var openAIModelSchemaFields = map[string]bool{
+	"id": true, "object": true, "owned_by": true, "created": true, "shutdown_date": true,
+	"active": true, "context_window": true, "organization": true, "context_length": true,
+}
+
+func (response *OpenAIListModelsResponse) attachProviderFields(data gjson.Result) {
+	if !data.IsArray() {
+		return
+	}
+	index := 0
+	data.ForEach(func(_, item gjson.Result) bool {
+		if index >= len(response.Data) {
+			return false
+		}
+		var fields map[string]json.RawMessage
+		item.ForEach(func(key, value gjson.Result) bool {
+			if openAIModelSchemaFields[key.Str] {
+				return true
+			}
+			if fields == nil {
+				fields = make(map[string]json.RawMessage)
+			}
+			fields[key.Str] = json.RawMessage(value.Raw)
+			return true
+		})
+		response.Data[index].ProviderFields = fields
+		index++
+		return true
+	})
 }
 
 // OpenAIImageGenerationRequest is the struct for Image Generation requests by OpenAI.
@@ -1754,17 +1792,18 @@ func (r *OpenAIImageGenerationRequest) IsStreamingRequested() bool {
 
 // OpenAIImageStreamResponse is the struct for Image Generation streaming responses by OpenAI.
 type OpenAIImageStreamResponse struct {
-	Type              schemas.ImageEventType `json:"type,omitempty"`
-	SequenceNumber    *int                   `json:"sequence_number,omitempty"`
-	B64JSON           *string                `json:"b64_json,omitempty"`
-	PartialImageIndex *int                   `json:"partial_image_index,omitempty"`
-	CreatedAt         int64                  `json:"created_at,omitempty"`
-	Size              string                 `json:"size,omitempty"`
-	Quality           string                 `json:"quality,omitempty"`
-	Background        string                 `json:"background,omitempty"`
-	OutputFormat      string                 `json:"output_format,omitempty"`
-	RawSSE            string                 `json:"-"` // For internal use
-	Usage             *schemas.ImageUsage    `json:"usage,omitempty"`
+	Type              schemas.ImageEventType  `json:"type,omitempty"`
+	SequenceNumber    *int                    `json:"sequence_number,omitempty"`
+	B64JSON           *string                 `json:"b64_json,omitempty"`
+	PartialImageIndex *int                    `json:"partial_image_index,omitempty"`
+	CreatedAt         int64                   `json:"created_at,omitempty"`
+	Size              string                  `json:"size,omitempty"`
+	Quality           string                  `json:"quality,omitempty"`
+	Background        string                  `json:"background,omitempty"`
+	OutputFormat      string                  `json:"output_format,omitempty"`
+	RawSSE            string                  `json:"-"` // For internal use
+	Usage             *schemas.ImageUsage     `json:"usage,omitempty"`
+	Data              []OpenAIImageStreamData `json:"data,omitempty"`
 	// Error fields for error events
 	Error *struct {
 		Code    *string `json:"code,omitempty"`

@@ -176,3 +176,44 @@ func TestImageEditDropsSeedForOpenAI(t *testing.T) {
 		assert.Nil(t, req.Seed, "provider %s", providerName)
 	}
 }
+
+func TestImageEditMultipartForwardsExtraParamsWhenPassthrough(t *testing.T) {
+	server, got := newImageEditCaptureServer(t, http.StatusOK, `{"created":1,"data":[{"b64_json":"aGk="}]}`)
+	provider := NewOpenAIProvider(&schemas.ProviderConfig{NetworkConfig: schemas.NetworkConfig{BaseURL: server.URL}}, testNoopLogger{})
+	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+	ctx.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
+
+	_, bifrostErr := provider.ImageEdit(ctx, schemas.Key{Value: *schemas.NewSecretVar("test-key")}, &schemas.BifrostImageEditRequest{
+		Provider: "image-gen",
+		Model:    "v2",
+		Input:    &schemas.ImageEditInput{Prompt: "make it blue", Images: []schemas.ImageInput{{Image: pngBytes}}},
+		Params:   &schemas.ImageEditParameters{ExtraParams: map[string]interface{}{"enhance_prompt": "false", "loras": []string{"a"}}},
+	})
+	require.Nil(t, bifrostErr)
+	_, params, err := mime.ParseMediaType(got.contentType)
+	require.NoError(t, err)
+	form, err := multipart.NewReader(bytes.NewReader(got.body), params["boundary"]).ReadForm(1 << 20)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"false"}, form.Value["enhance_prompt"])
+	assert.Equal(t, []string{`["a"]`}, form.Value["loras"])
+	assert.Len(t, form.File["image[]"], 1)
+}
+
+func TestImageEditMultipartDropsExtraParamsWithoutPassthrough(t *testing.T) {
+	server, got := newImageEditCaptureServer(t, http.StatusOK, `{"created":1,"data":[{"b64_json":"aGk="}]}`)
+	provider := NewOpenAIProvider(&schemas.ProviderConfig{NetworkConfig: schemas.NetworkConfig{BaseURL: server.URL}}, testNoopLogger{})
+	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+
+	_, bifrostErr := provider.ImageEdit(ctx, schemas.Key{Value: *schemas.NewSecretVar("test-key")}, &schemas.BifrostImageEditRequest{
+		Provider: "openai",
+		Model:    "gpt-image-1",
+		Input:    &schemas.ImageEditInput{Prompt: "make it blue", Images: []schemas.ImageInput{{Image: pngBytes}}},
+		Params:   &schemas.ImageEditParameters{ExtraParams: map[string]interface{}{"enhance_prompt": "false"}},
+	})
+	require.Nil(t, bifrostErr)
+	_, params, err := mime.ParseMediaType(got.contentType)
+	require.NoError(t, err)
+	form, err := multipart.NewReader(bytes.NewReader(got.body), params["boundary"]).ReadForm(1 << 20)
+	require.NoError(t, err)
+	assert.Empty(t, form.Value["enhance_prompt"])
+}

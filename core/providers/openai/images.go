@@ -191,13 +191,17 @@ func buildImageEditBody(ctx *schemas.BifrostContext, openaiReq *OpenAIImageEditR
 	}
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
-	if bifrostErr := parseImageEditFormDataBodyFromRequest(writer, openaiReq, providerName); bifrostErr != nil {
+	var extraParams map[string]interface{}
+	if passthrough, _ := ctx.Value(schemas.BifrostContextKeyPassthroughExtraParams).(bool); passthrough {
+		extraParams = openaiReq.ExtraParams
+	}
+	if bifrostErr := parseImageEditFormDataBodyFromRequest(writer, openaiReq, extraParams, providerName); bifrostErr != nil {
 		return nil, "", bifrostErr
 	}
 	return body.Bytes(), writer.FormDataContentType(), nil
 }
 
-func parseImageEditFormDataBodyFromRequest(writer *multipart.Writer, openaiReq *OpenAIImageEditRequest, providerName schemas.ModelProvider) *schemas.BifrostError {
+func parseImageEditFormDataBodyFromRequest(writer *multipart.Writer, openaiReq *OpenAIImageEditRequest, extraParams map[string]interface{}, providerName schemas.ModelProvider) *schemas.BifrostError {
 	// Add model field (required)
 	if err := writer.WriteField("model", openaiReq.Model); err != nil {
 		return providerUtils.NewBifrostOperationError("failed to write model field", err)
@@ -280,6 +284,10 @@ func parseImageEditFormDataBodyFromRequest(writer *multipart.Writer, openaiReq *
 		if err := writer.WriteField("seed", strconv.Itoa(*openaiReq.Seed)); err != nil {
 			return providerUtils.NewBifrostOperationError("failed to write seed field", err)
 		}
+	}
+
+	if bifrostErr := writeExtraFormFields(writer, extraParams); bifrostErr != nil {
+		return bifrostErr
 	}
 
 	// Add image[] fields (one for each image)

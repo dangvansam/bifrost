@@ -4242,8 +4242,17 @@ func HandleOpenAIImageGenerationStreaming(
 				return
 			}
 
+			if response.IsLifecycleEvent() {
+				lastChunkTime = time.Now()
+				SendImageStreamChunk(ctx, postHookRunner, responseChan, postHookSpanFinalizer, NewImageStreamLifecycleChunk(&response, jsonData))
+				continue
+			}
+
 			// Determine if this is the final chunk
 			isCompleted := response.Type == schemas.ImageGenerationEventTypeCompleted
+			if isCompleted {
+				SendImageStreamExtraImages(ctx, postHookRunner, responseChan, postHookSpanFinalizer, response.Type, response.LiftDataImages())
+			}
 
 			// Determine image index with robust tracking for interleaved chunks
 			// Both partial and completed chunks should use PartialImageIndex when available
@@ -5978,8 +5987,17 @@ func HandleOpenAIImageEditStreamRequest(
 				return
 			}
 
+			if response.IsLifecycleEvent() {
+				lastChunkTime = time.Now()
+				SendImageStreamChunk(ctx, postHookRunner, responseChan, postHookSpanFinalizer, NewImageStreamLifecycleChunk(&response, jsonData))
+				continue
+			}
+
 			// Determine if this is the final chunk
 			isCompleted := response.Type == schemas.ImageGenerationEventTypeCompleted || response.Type == schemas.ImageEditEventTypeCompleted
+			if isCompleted {
+				SendImageStreamExtraImages(ctx, postHookRunner, responseChan, postHookSpanFinalizer, response.Type, response.LiftDataImages())
+			}
 
 			// Determine image index with robust tracking for interleaved chunks
 			// Both partial and completed chunks should use PartialImageIndex when available

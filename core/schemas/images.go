@@ -2,6 +2,7 @@ package schemas
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 )
 
@@ -290,6 +291,27 @@ type BifrostImageGenerationStreamResponse struct {
 	RawRequest        string                     `json:"-"`
 	RawResponse       string                     `json:"-"`
 	ExtraFields       BifrostResponseExtraFields `json:"extra_fields"`
+
+	ProviderFields map[string]json.RawMessage `json:"-"` // Upstream event fields without a schema slot (e.g. progress stage), inlined on encode
+}
+
+func (r *BifrostImageGenerationStreamResponse) EncodeJSON() ([]byte, error) {
+	body, err := MarshalSorted(r)
+	if err != nil || len(r.ProviderFields) == 0 {
+		return body, err
+	}
+	merged := make(map[string]json.RawMessage, len(r.ProviderFields)+4)
+	for key, value := range r.ProviderFields {
+		merged[key] = value
+	}
+	var own map[string]json.RawMessage
+	if err := json.Unmarshal(body, &own); err != nil {
+		return nil, err
+	}
+	for key, value := range own {
+		merged[key] = value
+	}
+	return MarshalSorted(merged)
 }
 
 // BackfillParams populates response fields from the original request that are needed

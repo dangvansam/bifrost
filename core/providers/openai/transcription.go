@@ -99,32 +99,9 @@ func ParseTranscriptionFormDataBodyFromRequest(writer *multipart.Writer, openaiR
 	}
 
 	// Forward provider-specific passthrough params (e.g. chunking_strategy, required by
-	// OpenAI diarization models). String values are written verbatim; object values are
-	// encoded as JSON since multipart form fields are strings. Keys are sorted so the
-	// emitted form is deterministic.
-	if len(openaiReq.ExtraParams) > 0 {
-		extraKeys := make([]string, 0, len(openaiReq.ExtraParams))
-		for key := range openaiReq.ExtraParams {
-			extraKeys = append(extraKeys, key)
-		}
-		sort.Strings(extraKeys)
-		for _, key := range extraKeys {
-			value := openaiReq.ExtraParams[key]
-			var fieldValue string
-			switch v := value.(type) {
-			case string:
-				fieldValue = v
-			default:
-				encoded, err := schemas.MarshalSorted(v)
-				if err != nil {
-					return utils.NewBifrostOperationError(fmt.Sprintf("failed to encode %s field", key), err)
-				}
-				fieldValue = string(encoded)
-			}
-			if err := writer.WriteField(key, fieldValue); err != nil {
-				return utils.NewBifrostOperationError(fmt.Sprintf("failed to write %s field", key), err)
-			}
-		}
+	// OpenAI diarization models).
+	if bifrostErr := writeExtraFormFields(writer, openaiReq.ExtraParams); bifrostErr != nil {
+		return bifrostErr
 	}
 
 	// Add file field last so large multipart uploads don't block model discovery upstream.
@@ -145,5 +122,33 @@ func ParseTranscriptionFormDataBodyFromRequest(writer *multipart.Writer, openaiR
 		return utils.NewBifrostOperationError("failed to close multipart writer", err)
 	}
 
+	return nil
+}
+
+func writeExtraFormFields(writer *multipart.Writer, extraParams map[string]interface{}) *schemas.BifrostError {
+	if len(extraParams) == 0 {
+		return nil
+	}
+	extraKeys := make([]string, 0, len(extraParams))
+	for key := range extraParams {
+		extraKeys = append(extraKeys, key)
+	}
+	sort.Strings(extraKeys)
+	for _, key := range extraKeys {
+		var fieldValue string
+		switch v := extraParams[key].(type) {
+		case string:
+			fieldValue = v
+		default:
+			encoded, err := schemas.MarshalSorted(v)
+			if err != nil {
+				return utils.NewBifrostOperationError(fmt.Sprintf("failed to encode %s field", key), err)
+			}
+			fieldValue = string(encoded)
+		}
+		if err := writer.WriteField(key, fieldValue); err != nil {
+			return utils.NewBifrostOperationError(fmt.Sprintf("failed to write %s field", key), err)
+		}
+	}
 	return nil
 }
