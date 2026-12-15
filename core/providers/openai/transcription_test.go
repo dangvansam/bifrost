@@ -16,6 +16,8 @@ import (
 
 	"github.com/bytedance/sonic"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/stretchr/testify/require"
+	"github.com/tidwall/gjson"
 )
 
 // testLogger is a minimal no-op logger implementation for testing.
@@ -529,4 +531,23 @@ func TestParseTranscriptionFormDataBodyFromRequest_ChunkingStrategyObject(t *tes
 	if decoded["type"] != "server_vad" {
 		t.Fatalf("expected type=server_vad, got %v", decoded["type"])
 	}
+}
+
+func TestTranscriptionProviderFieldsKeepsUnknownKeys(t *testing.T) {
+	fields := TranscriptionProviderFields([]byte(`{"text":"xin chào","segments":[],"speakers":[{"speaker":"A","start":0,"end":1}],"rtf":0.1}`))
+	require.JSONEq(t, `[{"speaker":"A","start":0,"end":1}]`, string(fields["speakers"]))
+	require.JSONEq(t, `0.1`, string(fields["rtf"]))
+	require.NotContains(t, fields, "text")
+	require.NotContains(t, fields, "segments")
+}
+
+func TestTranscriptionResponseMarshalsSpeakerAndProviderFields(t *testing.T) {
+	var response schemas.BifrostTranscriptionResponse
+	require.NoError(t, sonic.Unmarshal([]byte(`{"text":"xin chào","segments":[{"id":0,"start":0,"end":1,"text":"xin chào","speaker":"A"}]}`), &response))
+	response.ProviderFields = TranscriptionProviderFields([]byte(`{"text":"x","speakers":[{"speaker":"A"}]}`))
+	body, err := sonic.Marshal(response)
+	require.NoError(t, err)
+	require.Equal(t, "A", gjson.GetBytes(body, "segments.0.speaker").String())
+	require.Equal(t, "A", gjson.GetBytes(body, "speakers.0.speaker").String())
+	require.Equal(t, "xin chào", gjson.GetBytes(body, "text").String())
 }

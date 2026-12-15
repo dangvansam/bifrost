@@ -3451,6 +3451,9 @@ func HandleOpenAITranscriptionRequest(
 		}
 
 		// TODO: add HandleProviderResponse here
+		if passthrough, _ := ctx.Value(schemas.BifrostContextKeyPassthroughExtraParams).(bool); passthrough {
+			response.ProviderFields = TranscriptionProviderFields(copiedResponseBody)
+		}
 
 		// Parse raw response for RawResponse field
 		if sendBackRawResponse {

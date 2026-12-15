@@ -1,12 +1,14 @@
 package openai
 
 import (
+	"encoding/json"
 	"fmt"
 	"mime/multipart"
 	"sort"
 
 	"github.com/maximhq/bifrost/core/providers/utils"
 	"github.com/maximhq/bifrost/core/schemas"
+	"github.com/tidwall/gjson"
 )
 
 // ToBifrostTranscriptionRequest converts an OpenAI transcription request to Bifrost format
@@ -151,4 +153,28 @@ func writeExtraFormFields(writer *multipart.Writer, extraParams map[string]inter
 		}
 	}
 	return nil
+}
+
+var transcriptionSchemaFields = map[string]bool{
+	"duration": true, "language": true, "logprobs": true, "segments": true,
+	"task": true, "text": true, "usage": true, "words": true,
+}
+
+func TranscriptionProviderFields(body []byte) map[string]json.RawMessage {
+	parsed := gjson.ParseBytes(body)
+	if !parsed.IsObject() {
+		return nil
+	}
+	var fields map[string]json.RawMessage
+	parsed.ForEach(func(key, value gjson.Result) bool {
+		if transcriptionSchemaFields[key.Str] {
+			return true
+		}
+		if fields == nil {
+			fields = make(map[string]json.RawMessage)
+		}
+		fields[key.Str] = json.RawMessage(value.Raw)
+		return true
+	})
+	return fields
 }

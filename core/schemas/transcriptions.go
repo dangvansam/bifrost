@@ -27,6 +27,8 @@ type BifrostTranscriptionResponse struct {
 	Words            []TranscriptionWord            `json:"words,omitempty"`
 	ResponseFormat   *string                        `json:"-"` // Set by provider for non-JSON formats (text, srt, vtt); used by integration response converters
 	ExtraFields      BifrostResponseExtraFields     `json:"extra_fields"`
+
+	ProviderFields map[string]json.RawMessage `json:"-"` // Upstream fields without a schema slot (e.g. speakers), inlined by MarshalJSON
 }
 
 // MarshalJSON serializes DiarizedSegments (response_format=diarized_json)
@@ -51,14 +53,32 @@ type BifrostTranscriptionResponse struct {
 // disambiguate the empty case.
 func (r BifrostTranscriptionResponse) MarshalJSON() ([]byte, error) {
 	type Alias BifrostTranscriptionResponse
+	var body []byte
+	var err error
 	if r.DiarizedSegments != nil {
-		return json.Marshal(&struct {
+		body, err = json.Marshal(&struct {
 			Segments   []TranscriptionDiarizedSegment `json:"segments"`
 			IsDiarized bool                           `json:"is_diarized,omitempty"`
 			Alias
 		}{Segments: r.DiarizedSegments, IsDiarized: true, Alias: Alias(r)})
+	} else {
+		body, err = json.Marshal(Alias(r))
 	}
-	return json.Marshal(Alias(r))
+	if err != nil || len(r.ProviderFields) == 0 {
+		return body, err
+	}
+	merged := make(map[string]json.RawMessage, len(r.ProviderFields)+8)
+	for key, value := range r.ProviderFields {
+		merged[key] = value
+	}
+	var own map[string]json.RawMessage
+	if err := json.Unmarshal(body, &own); err != nil {
+		return nil, err
+	}
+	for key, value := range own {
+		merged[key] = value
+	}
+	return MarshalSorted(merged)
 }
 
 // UnmarshalJSON is the symmetric counterpart to MarshalJSON: since both
@@ -221,6 +241,7 @@ type TranscriptionSegment struct {
 	AvgLogProb       float64 `json:"avg_logprob"`
 	CompressionRatio float64 `json:"compression_ratio"`
 	NoSpeechProb     float64 `json:"no_speech_prob"`
+	Speaker          *string `json:"speaker,omitempty"`
 }
 
 // TranscriptionDiarizedSegment represents a speaker-diarized segment of transcript
