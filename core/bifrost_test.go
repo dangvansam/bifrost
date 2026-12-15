@@ -11200,3 +11200,25 @@ func TestResolveRawAdvisorToolAliases_NoMatchDoesNotAllocatePerTool(t *testing.T
 		t.Fatalf("no-match allocations grew with the tools array: %.0f allocs for 1 tool, %.0f for 200", one, many)
 	}
 }
+
+func TestApplyCustomProviderPassthroughSetsAndClears(t *testing.T) {
+	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+	applyCustomProviderPassthrough(ctx, true)
+	if enabled, _ := ctx.Value(schemas.BifrostContextKeyPassthroughExtraParams).(bool); !enabled {
+		t.Fatal("custom provider attempt must enable passthrough")
+	}
+	applyCustomProviderPassthrough(ctx, false)
+	if ctx.Value(schemas.BifrostContextKeyPassthroughExtraParams) != nil {
+		t.Fatal("fallback to a standard provider must not inherit worker-set passthrough")
+	}
+}
+
+func TestApplyCustomProviderPassthroughKeepsClientOptIn(t *testing.T) {
+	ctx := schemas.NewBifrostContext(context.Background(), schemas.NoDeadline)
+	ctx.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
+	applyCustomProviderPassthrough(ctx, true)
+	applyCustomProviderPassthrough(ctx, false)
+	if enabled, _ := ctx.Value(schemas.BifrostContextKeyPassthroughExtraParams).(bool); !enabled {
+		t.Fatal("client header opt-in must survive a standard provider attempt")
+	}
+}

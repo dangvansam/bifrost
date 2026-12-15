@@ -8422,9 +8422,7 @@ func (bifrost *Bifrost) requestWorker(provider schemas.Provider, config *schemas
 			baseProvider = cfg.BaseProviderType
 		}
 		req.Context.SetValue(schemas.BifrostContextKeyIsCustomProvider, !IsStandardProvider(baseProvider))
-		if config.CustomProviderConfig != nil && !IsStandardProvider(provider.GetProviderKey()) {
-			req.Context.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
-		}
+		applyCustomProviderPassthrough(req.Context, config.CustomProviderConfig != nil && !IsStandardProvider(provider.GetProviderKey()))
 		// Lets downstream converters resolve a custom provider key back to the built-in provider it wraps.
 		req.Context.SetValue(schemas.BifrostContextKeyBaseProviderType, baseProvider)
 		// Re-stamped per attempt so a fallback cannot inherit the previous provider's opt-in.
@@ -12081,4 +12079,18 @@ func (bifrost *Bifrost) Shutdown() {
 		}
 	}
 	bifrost.logger.Info("all request channels closed")
+}
+
+func applyCustomProviderPassthrough(ctx *schemas.BifrostContext, custom bool) {
+	if custom {
+		if enabled, _ := ctx.Value(schemas.BifrostContextKeyPassthroughExtraParams).(bool); !enabled {
+			ctx.SetValue(schemas.BifrostContextKeyPassthroughExtraParams, true)
+			ctx.SetValue(schemas.BifrostContextKeyPassthroughFromCustomProvider, true)
+		}
+		return
+	}
+	if fromCustom, _ := ctx.Value(schemas.BifrostContextKeyPassthroughFromCustomProvider).(bool); fromCustom {
+		ctx.ClearValue(schemas.BifrostContextKeyPassthroughExtraParams)
+		ctx.ClearValue(schemas.BifrostContextKeyPassthroughFromCustomProvider)
+	}
 }

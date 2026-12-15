@@ -405,6 +405,7 @@ const (
 	BifrostContextKeyHTTPRequestType                     BifrostContextKey = "bifrost-http-request-type"                        // RequestType (set by bifrost - DO NOT SET THIS MANUALLY)
 	BifrostContextKeyHTTPRoute                           BifrostContextKey = "bifrost-http-route"                               // string (set by bifrost - DO NOT SET THIS MANUALLY — matched route template, set by HTTP transport; used as the low-cardinality metrics `path` label)
 	BifrostContextKeyPassthroughExtraParams              BifrostContextKey = "bifrost-passthrough-extra-params"                 // bool
+	BifrostContextKeyPassthroughFromCustomProvider       BifrostContextKey = "bifrost-passthrough-from-custom-provider"         // bool, set when the worker (not the client) turned passthrough on
 	BifrostContextKeyInteractionsAPI                     BifrostContextKey = "bifrost-interactions-api"                         // bool (set by the GenAI Interactions route) — Gemini and Vertex serve the Responses request on /interactions instead of generateContent
 	BifrostContextKeyInteractionsLocation                BifrostContextKey = "bifrost-interactions-location"                    // string (set by the GenAI Interactions route): the location a Vertex path names, used to choose a key
 	BifrostContextKeyInteractionsProject                 BifrostContextKey = "bifrost-interactions-project"                     // string (set by the GenAI Interactions route): the project a Vertex path names, used to choose a key
